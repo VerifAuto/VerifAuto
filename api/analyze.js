@@ -25,9 +25,10 @@ export default async function handler(req, res) {
   });
 
   try {
-    const r = await fetch(`https://googleapis.com{MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+    const endpoint = "https://googleapis.com" + MODEL + ":generateContent";
+    const r = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
     });
     if (!r.ok) {
@@ -42,6 +43,6 @@ export default async function handler(req, res) {
     return res.status(200).json(data);
   } catch (e) {
     console.error("Analyze failed", e?.message);
-    return res.status(500).json({ error: "Analyse impossible : essaie avec des captures plus lisibles." });
+    return res.status(500).json({ error: `Erreur interne : ${e?.message || "inconnue"}` });
   }
 }

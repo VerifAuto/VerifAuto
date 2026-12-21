@@ -1,0 +1,15 @@
+export const DEMO = { cars: [
+{name:"BMW X3 20d xDrive 190 ch",meta:"2019 • 129 500 km",price:26500,cote:27400,score:84,
+ verdict:"Très bonne affaire : sous la cote, bien équipée, entretien à confirmer.",
+ stats:[["Puissance","190 ch"],["Boîte","Auto BVA8"],["Transmission","4x4"],["Conso réelle","6,8 L/100"],["Carte grise","≈ 480 €"]],
+ eq:[["Pack M Sport",1,900],["Transmission xDrive",1,0],["Caméra de recul",1,350],["Toit panoramique",0,800],["Attelage",1,450],["CarPlay",1,300]],
+ good:["Moteur B47 diesel robuste et sobre","Boîte ZF 8 rapports très fiable","Prix 900 € sous la cote","xDrive et pack M Sport d'origine"],
+ watch:[["Chaîne de distribution (B47)",1800],["Vidange boîte ZF à faire (≈ 120 000 km)",450],["Joints de cardans / silentblocs",600],["Vanne EGR encrassée",700]],
+ recalls:["Rappel airbag Takata : vérifier avec le numéro VIN","Rappel faisceau de batterie 2019–2020 possible","Contrôler le carnet et les rappels sur le site constructeur"]},
+{name:"BMW X3 20d xDrive 190 ch",meta:"2018 • 98 000 km",price:29900,cote:28200,score:71,
+ verdict:"Kilométrage plus faible, mais payée 1 700 € au-dessus de la cote.",
+ stats:[["Puissance","190 ch"],["Boîte","Auto BVA8"],["Transmission","4x4"],["Conso réelle","6,9 L/100"],["Carte grise","≈ 480 €"]],
+ eq:[["Pack M Sport",0,0],["Transmission xDrive",1,0],["Caméra de recul",1,350],["Toit panoramique",1,800],["Attelage",0,0],["CarPlay",1,300]],
+ good:["Faible kilométrage","Toit panoramique d'origine","Moteur B47 robuste"],
+ watch:[["Prix au-dessus de la cote",1700],["Chaîne de distribution (B47)",1800],["Vanne EGR encrassée",700]],
+ recalls:["Rappel airbag Takata : vérifier avec le numéro VIN","Rappel direction assistée 2018 possible","Contrôler les rappels sur le site constructeur"]}]};

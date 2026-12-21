@@ -24,25 +24,28 @@ export default async function handler(req, res) {
     g.forEach((data) => parts.push({ inline_data: { mime_type: "image/jpeg", data } }));
   });
 
-  try {
-    const endpoint = ["https://", "generativelanguage.", "googleapis.com", "/v1beta/models/", MODEL, ":generateContent"].join("");
-    const r = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
-    });
-    if (!r.ok) {
-      const errText = await r.text();
-      console.error("Gemini error", r.status, errText);
-      return res.status(502).json({ error: `Erreur Google (${r.status}) : ${errText.slice(0, 150)}` });
+  let lastError = "";
+  for (const model of MODELS) {
+    try {
+      const endpoint = ["https://", "generativelanguage.", "googleapis.com", "/v1beta/models/", model, ":generateContent"].join("");
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
+      });
+      if (!r.ok) {
+        lastError = `(${r.status}) ${await r.text()}`;
+        continue;
+      }
+      const json = await r.json();
+      const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+      const data = JSON.parse(text.replace(/```json|```/g, "").trim());
+      if (!Array.isArray(data?.cars) || !data.cars.length) continue;
+      return res.status(200).json(data);
+    } catch (e) {
+      lastError = e?.message || "erreur";
     }
-    const json = await r.json();
-    const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-    const data = JSON.parse(text.replace(/```json|```/g, "").trim());
-    if (!Array.isArray(data?.cars) || !data.cars.length) throw new Error("empty");
-    return res.status(200).json(data);
-  } catch (e) {
-    console.error("Analyze failed", e?.message);
-    return res.status(500).json({ error: `Erreur interne : ${e?.message || "inconnue"}` });
   }
+
+  return res.status(502).json({ error: `Serveurs IA occupés, réessaie dans 5 secondes. ${lastError.slice(0, 100)}` });
 }

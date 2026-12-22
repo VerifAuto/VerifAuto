@@ -4,11 +4,11 @@ const MAX_B64 = 1_800_000;
 
 const PROMPT = `Tu es un expert de l'automobile d'occasion en France. Les images ci-dessous sont des captures d'écran d'annonces (Leboncoin, La Centrale...). Lis tout ce qui est visible (modèle, motorisation, année, kilométrage, prix, options, description) et analyse chaque annonce.
 Réponds UNIQUEMENT avec du JSON, en français, sans texte autour, au format exact :
-{"cars":[{"name":"Marque Modèle motorisation puissance","meta":"année • km","price":12000,"cote":13000,"score":85,"verdict":"une phrase courte","detailedSummary":"Texte argumenté et vivant de 10 à 14 lignes maximum expliquant concrètement pourquoi cette voiture est un excellent choix ou supérieure à l'autre : agrément de conduite, moteur moins poussif et plus coupleux, confort, valeur ajoutée esthétique et revente (ex: toit panoramique, Pack M au look plus agressif et séduisant), fiabilité et rapport qualité/prix.","stats":[["Puissance","..."],["Boîte","..."],["Transmission","..."],["Conso réelle","..."],["Carte grise","..."]],"budget":{"insurance":"Estimation réaliste en France : ex ~55 €/mois au Tiers+ ou ~85 €/mois en Tous risques (hors malus jeune conducteur)","ethanol":"Compatibilité E85 réaliste : indiquer clairement si moteur Essence compatible boîtier homologué ou reprog FlexFuel (environ 650 € à 950 €, plein à ~40 €) OU si moteur Diesel/Hybride non compatible E85","maintenance":"Budget entretien annuel moyen réaliste (ex: ~450 €/an)"},"options":[{"label":"Option 1","value":500}],"good":["Point fort 1","Point fort 2"],"watch":["Point de vigilance 1"],"recalls":["Rappel constructeur et vérification VIN"]}]}
+{"cars":[{"name":"Marque Modèle motorisation puissance","meta":"année • km","price":12000,"cote":13000,"score":85,"verdict":"une phrase courte","detailedSummary":"Texte argumenté et vivant de 10 à 14 lignes maximum expliquant concrètement pourquoi cette voiture est un excellent choix ou supérieure à l'autre : agrément de conduite, moteur moins poussif avec plus de couple, plaisir de conduite, valeur ajoutée esthétique et revente (ex: toit panoramique, Pack M au look plus agressif et séduisant), fiabilité et rapport qualité/prix.","stats":[["Puissance","..."],["Boîte","..."],["Transmission","..."],["Conso réelle","..."],["Carte grise","..."]],"budget":{"insurance":"Estimation réaliste en France : ex ~55 €/mois au Tiers+ ou ~85 €/mois en Tous risques","carteGrise":"Prix réaliste de la carte grise en France selon les CV fiscaux et l'âge du véhicule (ex: ~260 € ou demi-tarif si +10 ans)","ethanol":"Compatibilité E85 réaliste : indiquer si moteur Essence compatible boîtier homologué ou reprog FlexFuel (environ 650 € à 950 €, plein à ~40 €) OU si Diesel/Hybride non compatible","repairs":"Frais à prévoir repérés dans la description de l'annonce (ex: si l'annonce dit '4 pneus à changer', chiffrer ~450 € pose comprise ; si distribution à faire, chiffrer ~650 € ; sinon indiquer 'Aucun gros frais signalé dans l'annonce')"},"options":[{"label":"Option 1","value":500}],"good":["Point fort 1","Point fort 2"],"watch":["Point de vigilance 1"],"recalls":["Rappel constructeur et vérification VIN"]}]}
 Règles strictes :
 - price, cote, score et value dans options doivent être des NOMBRES entiers purs (ex: 12000 et pas "12 000 €").
-- Remplis TOUJOURS "options" avec 4 à 6 équipements clés présents sur la voiture (visibles sur les photos, dans le titre ou inclus de série dans la finition : CarPlay, Feux LED, Toit panoramique, Jantes alliage, Caméra de recul, Régulateur...) avec leur valeur estimée en euros.
-- Une entrée dans "cars" par annonce, dans l'ordre.`;
+- Remplis TOUJOURS "options" avec 4 à 6 équipements clés présents sur la voiture (visibles sur les photos, dans le titre ou inclus dans la finition) avec leur valeur estimée en euros.
+- Lis attentivement la description pour détecter tout entretien ou pièce à changer (pneus, freins, distribution, CT...) et chiffre-le précisément dans "budget.repairs" et dans "watch".`;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
@@ -63,8 +63,9 @@ export default async function handler(req, res) {
           stats: statsArr,
           budget: {
             insurance: String(c.budget?.insurance || "~60 € / mois (estimation selon bonus)"),
+            carteGrise: String(c.budget?.carteGrise || "~250 € selon département"),
             ethanol: String(c.budget?.ethanol || "À vérifier selon motorisation"),
-            maintenance: String(c.budget?.maintenance || "~450 € / an"),
+            repairs: String(c.budget?.repairs || "Aucun frais immédiat signalé"),
           },
           options: Array.isArray(c.options) ? c.options.map((o) => ({ label: String(o.label || o), value: Number(String(o.value || 0).replace(/[^\d]/g, "")) || 0 })) : [],
           good: Array.isArray(c.good) ? c.good : Array.isArray(c.pros) ? c.pros : ["Véhicule polyvalent"],

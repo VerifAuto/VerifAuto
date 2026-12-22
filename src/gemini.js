@@ -4,7 +4,7 @@ const toJpegBase64 = (file) =>
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
-      const s = Math.min(1, 1400 / Math.max(img.width, img.height));
+      const s = Math.min(1, 800 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s);
       c.height = Math.round(img.height * s);

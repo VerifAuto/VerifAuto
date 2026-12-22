@@ -3,14 +3,16 @@ const MODELS = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.6-flash"
 const MAX_B64 = 1_800_000;
 
 const PROMPT = `Tu es un expert de l'automobile d'occasion en France. Les images ci-dessous sont des captures d'écran d'annonces (Leboncoin, La Centrale...). Lis tout ce qui est visible (modèle, motorisation, année, kilométrage, prix, options, description) et analyse chaque annonce.
-Réponds UNIQUEMENT avec du JSON, en français, sans texte autour, au format :
-{"cars":[{"name":"Marque Modèle motorisation puissance","meta":"année • km","price":nombre en euros,"cote":nombre estimé en euros,"score":entier 0-100,"verdict":"une phrase","stats":{"Puissance":"...","Boîte":"...","Transmission":"...","Conso réelle":"...","Carte grise":"..."},"options":[{"label":"...","value":"+... €"}],"pros":["..."],"watch":["..."],"recalls":["..."],"negoMessage":"message poli prêt à copier pour négocier avec le vendeur","checklist":["point 1 à vérifier sur place","point 2","point 3","point 4","point 5"]}]}
-Règles : une entrée dans "cars" par annonce, dans l'ordre. La liste "options" contient les équipements notables et leur valeur ajoutée estimée. Dans "recalls", rappelle de vérifier le numéro VIN.`;
+Réponds UNIQUEMENT avec du JSON, en français, sans texte autour, au format exact :
+{"cars":[{"name":"Marque Modèle motorisation puissance","meta":"année • km","price":12000,"cote":13000,"score":85,"verdict":"une phrase courte","stats":{"Puissance":"...","Boîte":"...","Transmission":"...","Conso réelle":"...","Carte grise":"..."},"options":[{"label":"Option 1","value":500}],"good":["Point fort 1","Point fort 2"],"watch":["Point de vigilance 1"],"recalls":["Rappel constructeur et vérification VIN"]}]}
+Règles strictes :
+- price, cote, score et value dans options doivent être des NOMBRES entiers purs (ex: 12000 et pas "12 000 €").
+- Une entrée dans "cars" par annonce, dans l'ordre.`;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return res.status(500).json({ error: "La clé GEMINI_API_KEY n'est pas configurée sur le serveur." });
+  if (!key) return res.status(500).json({ error: "La clé GEMINI_API_KEY n'est pas configurée." });
 
   const groups = req.body?.groups;
   const valid =
@@ -34,18 +36,33 @@ export default async function handler(req, res) {
         body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
       });
       if (!r.ok) {
-        lastError = `(${r.status}) ${await r.text()}`;
+        lastError = `(${r.status})`;
         continue;
       }
       const json = await r.json();
       const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
       const data = JSON.parse(text.replace(/```json|```/g, "").trim());
       if (!Array.isArray(data?.cars) || !data.cars.length) continue;
+
+      data.cars = data.cars.map((c) => ({
+        name: String(c.name || "Véhicule analysé"),
+        meta: String(c.meta || ""),
+        price: Number(String(c.price || 0).replace(/[^\d]/g, "")) || 0,
+        cote: Number(String(c.cote || 0).replace(/[^\d]/g, "")) || 0,
+        score: Number(String(c.score || 70).replace(/[^\d]/g, "")) || 70,
+        verdict: String(c.verdict || ""),
+        stats: c.stats && typeof c.stats === "object" ? c.stats : {},
+        options: Array.isArray(c.options) ? c.options.map((o) => ({ label: String(o.label || o), value: Number(String(o.value || 0).replace(/[^\d]/g, "")) || 0 })) : [],
+        good: Array.isArray(c.good) ? c.good : Array.isArray(c.pros) ? c.pros : ["Véhicule polyvalent"],
+        watch: Array.isArray(c.watch) ? c.watch : ["Vérifier l'entretien"],
+        recalls: Array.isArray(c.recalls) ? c.recalls : ["Vérifier le numéro VIN"],
+      }));
+
       return res.status(200).json(data);
     } catch (e) {
       lastError = e?.message || "erreur";
     }
   }
 
-  return res.status(502).json({ error: `Serveurs IA occupés, réessaie dans 5 secondes. ${lastError.slice(0, 100)}` });
+  return res.status(502).json({ error: `Serveurs IA occupés, réessaie dans 5 secondes. ${lastError}` });
 }

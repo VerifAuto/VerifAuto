@@ -29,18 +29,24 @@ export function FullReport({ cars, photos, onBack }) {
   const gap = (c) => (Number(c.price) || 0) - (Number(c.cote) || 0);
   const tot = (c) => (Array.isArray(c.options) ? c.options : []).reduce((s, o) => s + (Number(o.value) || 0), 0);
   const gain = duel && other ? Math.max(0, Math.round(gap(other) - gap(win) + (tot(win) - tot(other)))) : 0;
-  const targetPrice = Math.round((Number(win.price) || 0) * 0.94);
 
-  const [tab, setTab] = useState(1); // 1 = "À surveiller" ouvert par défaut
+  const priceNum = Number(win.price) || 0;
+  const coteNum = Number(win.cote) || 0;
+  const targetPrice = priceNum > 0 ? Math.round((priceNum * 0.94) / 100) * 100 : 0;
+  const isUnderCote = coteNum > 0 && priceNum > 0 && priceNum <= coteNum;
+
+  const [tab, setTab] = useState(1);
   const [open, setOpen] = useState(0);
   const [copied, setCopied] = useState(false);
   const [chk, setChk] = useState({});
 
-  const msg = `Bonjour,\nVotre ${win.name} (${win.meta}) m'intéresse beaucoup. Après comparaison avec la cote du marché (${eur(win.cote)}) et au vu de l'entretien à prévoir, je vous propose une offre à ${eur(targetPrice)}.\nCordialement`;
+  const msg = isUnderCote
+    ? `Bonjour,\nVotre ${win.name} (${win.meta}) m'intéresse beaucoup. Je suis un acheteur sérieux et disponible rapidement pour une visite et un achat sans délai. Seriez-vous ouvert à une offre à ${eur(targetPrice)} ?\nCordialement`
+    : `Bonjour,\nVotre ${win.name} (${win.meta}) m'intéresse beaucoup. Au vu des prix du marché actuel (cote estimée à ${eur(coteNum)}) et des vérifications d'entretien à prévoir, je vous propose une offre sérieuse à ${eur(targetPrice)}.\nCordialement`;
+
   const todo = ["Vérifier le numéro VIN et le comparer à la carte grise", "Demander le carnet d'entretien et les factures", "Démarrage à froid : bruits, fumée, voyants", "Contrôler l'usure régulière des 4 pneus et freins", "Essai routier : passage de vitesses et tenue de cap"];
   const letter = ["A", "B"][winIdx] || "A";
 
-  // Retire le doublon "Carte grise" de la grille stats (déjà affiché dans Budget réel)
   const statsArr = (Array.isArray(win.stats) ? win.stats : []).filter(([k]) => !String(k || "").toLowerCase().includes("carte grise"));
   const optsArr = Array.isArray(win.options) ? win.options : [];
   const goodArr = Array.isArray(win.good) ? win.good : ["Véhicule polyvalent"];
@@ -59,7 +65,6 @@ export function FullReport({ cars, photos, onBack }) {
     (duel || (Number(win.score) || 0) >= 70) && e(Confetti),
     e("div", { className: "py-3 flex items-center justify-between" }, e("button", { onClick: onBack, className: "text-sm font-medium text-[#0071E3]" }, "← Nouvelle analyse"), e("span", { className: "text-xs text-[#86868B]" }, "VerifAuto IA")),
 
-    // Carte principale : Score + Avis
     e("div", { className: "card p-5" },
       duel && e("div", { className: "mb-4 rounded-2xl p-3.5 text-xs flex items-center gap-2.5 bg-[#34C759]/15 text-[#1F7A34]" }, e(Trophy, { size: 16, className: "shrink-0" }), e("span", null, e("span", { className: "font-semibold" }, `Meilleur choix : Annonce ${letter}`), gain > 0 ? ` — gain estimé de + ${eur(gain)} à équipement équivalent` : " — meilleur rapport agrément / prix")),
       e("div", { className: "text-[19px] font-semibold leading-snug" }, win.name),
@@ -68,7 +73,6 @@ export function FullReport({ cars, photos, onBack }) {
       e("div", { className: "soft rounded-2xl p-4 mt-4" }, e("div", { className: "text-xs font-semibold text-[#0071E3] mb-1.5" }, duel ? `Pourquoi l'annonce ${letter} l'emporte :` : "L'avis détaillé de l'expert :"), e("p", { className: "text-[13px] text-[#3A3A3C] leading-relaxed whitespace-pre-line" }, win.detailedSummary || win.verdict))
     ),
 
-    // NOUVEAU : Case Fiabilité & Risques bien visible dès le haut
     e("div", { className: "card p-5 border border-[#FF9500]/30 bg-[#FFFBF5]" },
       e("div", { className: "flex items-center justify-between mb-3" },
         e("div", { className: "flex items-center gap-2 font-semibold text-[15px] text-[#B26A00]" }, e(AlertCircle, { size: 17, color: "#FF9500" }), "Fiabilité & points à vérifier"),
@@ -80,24 +84,21 @@ export function FullReport({ cars, photos, onBack }) {
       e("div", { className: "text-[11px] text-[#86868B] mt-3 pt-2.5 border-t border-[#FF9500]/15" }, "Contrôles basés sur le modèle et l'annonce fournie — factures et essai routier à vérifier.")
     ),
 
-    // Prix, offre conseillée & performances
     e("div", { className: "card p-5" },
       e("div", { className: "font-semibold mb-3 text-[16px]" }, "Prix & performances"),
       e("div", { className: "grid gap-2.5", style: { gridTemplateColumns: duel ? "1fr 1fr" : "1fr" } }, safeCars.map((c, i) => e("div", { key: i, className: "soft rounded-2xl p-3.5" }, e("div", { className: "text-xs text-[#86868B]" }, `${duel ? `Annonce ${["A", "B"][i]} • ` : ""}Affiché`), e("div", { className: "text-xl font-semibold mt-0.5" }, eur(c.price)), e("div", { className: "text-xs text-[#86868B] mt-1" }, `Cote : ${eur(c.cote)}`), e("div", { className: "text-xs font-medium mt-1", style: { color: gap(c) <= 0 ? "#34C759" : "#FF9500" } }, gap(c) <= 0 ? `${eur(gap(c))} sous la cote` : `+ ${eur(gap(c))} au-dessus`)))),
-      !duel && Number(win.price) > 0 && e("div", { className: "mt-2.5 rounded-2xl p-3 bg-[#0071E3]/10 flex items-center justify-between text-xs" },
+      !duel && priceNum > 0 && e("div", { className: "mt-2.5 rounded-2xl p-3 bg-[#0071E3]/10 flex items-center justify-between text-xs" },
         e("span", { className: "font-medium text-[#0071E3]" }, "Offre de négo conseillée"),
         e("span", { className: "font-semibold text-[#0071E3] text-sm" }, eur(targetPrice))
       ),
       statsArr.length > 0 && e("div", { className: "grid grid-cols-2 gap-2 mt-3" }, statsArr.map(([k, v], idx) => e("div", { key: idx, className: "soft rounded-xl p-3" }, e("div", { className: "text-[11px] text-[#86868B]" }, k), e("div", { className: "text-xs font-medium mt-0.5" }, v))))
     ),
 
-    // Budget réel
     e("div", { className: "card p-5 space-y-3" },
       e("div", { className: "font-semibold text-[16px]" }, "Budget réel, Éthanol & Frais repérés"),
       budgetRows.map(([Icon, col, bg, title, desc], idx) => e("div", { key: idx, className: "soft rounded-2xl p-3.5 flex gap-3 items-start" }, e("div", { className: `w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${bg}` }, e(Icon, { size: 16, color: col })), e("div", { className: "text-xs" }, e("div", { className: "font-semibold mb-0.5" }, title), e("div", { className: "text-[#86868B] leading-relaxed" }, desc))))
     ),
 
-    // Équipements & options
     e("div", { className: "card p-5" },
       e("div", { className: "font-semibold mb-3 text-[16px]" }, "Équipements & options"),
       e("div", { className: "space-y-2 text-xs" },
@@ -106,7 +107,6 @@ export function FullReport({ cars, photos, onBack }) {
       )
     ),
 
-    // Fiabilité & rappels détaillés
     e("div", { className: "card p-5" },
       e("div", { className: "font-semibold mb-3 text-[16px]" }, "Fiabilité & rappels"),
       e("div", { className: "soft rounded-xl p-1 flex mb-3" }, ["Points forts", "À surveiller", "Rappels"].map((l, i) => e("button", { key: l, onClick: () => setTab(i), className: "flex-1 py-1.5 text-xs rounded-lg font-medium", style: { background: tab === i ? "#FFF" : "transparent" } }, l))),
@@ -117,7 +117,6 @@ export function FullReport({ cars, photos, onBack }) {
       )
     ),
 
-    // Boîte à outils acheteur
     e("div", { className: "card p-5" },
       e("div", { className: "font-semibold mb-2 text-[16px]" }, "Boîte à outils acheteur"),
       ["Générer un message de négociation", "Check-list le jour de la visite"].map((t, i) => e("div", { key: t, className: "border-t border-black/5" },
@@ -127,7 +126,6 @@ export function FullReport({ cars, photos, onBack }) {
       ))
     ),
 
-    // Action finale + Disclaimer
     e("button", { onClick: onBack, className: "w-full py-3.5 rounded-2xl bg-[#0071E3] text-white text-sm font-semibold shadow-sm" }, "Analyser une autre annonce"),
     e("p", { className: "text-[11px] text-[#86868B] text-center px-4 leading-relaxed pt-1" }, "Estimation IA à titre indicatif basée sur l'annonce fournie — ne remplace pas un essai routier, un historique officiel ni l'avis d'un professionnel.")
   );

@@ -1,6 +1,7 @@
 // Fonction serveur Vercel : la clé GEMINI_API_KEY reste ici, jamais envoyée au navigateur.
-const MODELS = ["gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+const MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"];
 const MAX_B64 = 1_800_000;
+const PER_MODEL_TIMEOUT_MS = 18_000;
 
 const PROMPT = `Tu es un expert de l'automobile d'occasion en France. Les images ci-dessous sont des captures d'écran d'annonces (Leboncoin, La Centrale...). Lis tout ce qui est visible (modèle, motorisation, année, kilométrage, prix, options, description) et analyse chaque annonce.
 Réponds UNIQUEMENT avec du JSON, en français, sans texte autour, au format exact :
@@ -9,6 +10,16 @@ Règles strictes :
 - price, cote, score et value dans options doivent être des NOMBRES entiers purs (ex: 12000 et pas "12 000 €").
 - Remplis TOUJOURS "options" avec 4 à 6 équipements clés présents sur la voiture (visibles sur les photos, dans le titre ou inclus dans la finition) avec leur valeur estimée en euros.
 - Lis attentivement la description pour détecter tout entretien ou pièce à changer (pneus, freins, distribution, CT...) et chiffre-le précisément dans "budget.repairs" et dans "watch".`;
+
+function extractJsonObject(raw) {
+  const cleaned = String(raw || "").replace(/```json|```/gi, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error("Réponse IA sans JSON valide.");
+  }
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Méthode non autorisée." });
@@ -27,28 +38,42 @@ export default async function handler(req, res) {
     g.forEach((data) => parts.push({ inline_data: { mime_type: "image/jpeg", data } }));
   });
 
-  let lastError = "";
+  const errors = [];
   for (const model of MODELS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PER_MODEL_TIMEOUT_MS);
     try {
-      const endpoint = ["https://", "generativelanguage.", "googleapis.com", "/v1beta/models/", model, ":generateContent"].join("");
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const r = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
+        }),
       });
       if (!r.ok) {
-        lastError = `(${r.status})`;
+        const errText = await r.text().catch(() => "");
+        errors.push(`${model}: HTTP ${r.status} ${errText.slice(0, 120)}`);
         continue;
       }
       const json = await r.json();
       const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-      const data = JSON.parse(text.replace(/```json|```/g, "").trim());
-      if (!Array.isArray(data?.cars) || !data.cars.length) continue;
+      const data = extractJsonObject(text);
+      if (!Array.isArray(data?.cars) || !data.cars.length) {
+        errors.push(`${model}: cars vide`);
+        continue;
+      }
 
       data.cars = data.cars.map((c) => {
         let statsArr = [];
         if (Array.isArray(c.stats)) {
-          statsArr = c.stats.map((s) => (Array.isArray(s) ? [String(s[0] || ""), String(s[1] || "")] : [String(s.label || s.k || ""), String(s.value || s.v || "")]));
+          statsArr = c.stats.map((s) =>
+            Array.isArray(s)
+              ? [String(s[0] || ""), String(s[1] || "")]
+              : [String(s.label || s.k || ""), String(s.value || s.v || "")]
+          );
         } else if (c.stats && typeof c.stats === "object") {
           statsArr = Object.entries(c.stats).map(([k, v]) => [String(k), String(v)]);
         }
@@ -67,7 +92,12 @@ export default async function handler(req, res) {
             ethanol: String(c.budget?.ethanol || "À vérifier selon motorisation"),
             repairs: String(c.budget?.repairs || "Aucun frais immédiat signalé"),
           },
-          options: Array.isArray(c.options) ? c.options.map((o) => ({ label: String(o.label || o), value: Number(String(o.value || 0).replace(/[^\d]/g, "")) || 0 })) : [],
+          options: Array.isArray(c.options)
+            ? c.options.map((o) => ({
+                label: String(o.label || o),
+                value: Number(String(o.value || 0).replace(/[^\d]/g, "")) || 0,
+              }))
+            : [],
           good: Array.isArray(c.good) ? c.good : Array.isArray(c.pros) ? c.pros : ["Véhicule polyvalent"],
           watch: Array.isArray(c.watch) ? c.watch : ["Vérifier l'entretien"],
           recalls: Array.isArray(c.recalls) ? c.recalls : ["Vérifier le numéro VIN"],
@@ -76,9 +106,15 @@ export default async function handler(req, res) {
 
       return res.status(200).json(data);
     } catch (e) {
-      lastError = e?.message || "erreur";
+      const reason = e?.name === "AbortError" ? `timeout (${PER_MODEL_TIMEOUT_MS}ms)` : e?.message || "erreur";
+      errors.push(`${model}: ${reason}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  return res.status(502).json({ error: `Serveurs IA occupés, réessaie dans 5 secondes. ${lastError}` });
+  return res.status(502).json({
+    error: "Serveurs IA occupés ou trop lents, réessaie dans 5 secondes.",
+    details: errors.slice(0, 3),
+  });
 }

@@ -50,7 +50,7 @@ export default async function handler(req, res) {
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
+          generationConfig: { responseMimeType: "application/json", temperature: 0 },
         }),
       });
       if (!r.ok) {
